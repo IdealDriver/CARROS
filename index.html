@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <title>Gestão de Frota - Matsuda</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root { --ok:#e8f5e9; --alert:#ffebee; --warn:#fff8e1; --text:#222; }
+    body { font-family: system-ui, Arial; margin: 24px; color: var(--text); }
+    header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+    .filters { display:flex; gap:8px; flex-wrap:wrap; }
+    input, select, button { padding:8px 12px; border:1px solid #ccc; border-radius:6px; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:12px; }
+    .card { border:1px solid #ddd; border-radius:10px; padding:12px; background:#fff; }
+    .badge { display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+    .status-ok { background:var(--ok); }
+    .status-alert { background:var(--alert); }
+    .status-warn { background:var(--warn); }
+    .row { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+    .muted { color:#666; font-size:12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Gestão de Frota</h1>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Buscar por modelo/placa...">
+      <select id="status">
+        <option value="">Todos</option>
+        <option>Disponível</option>
+        <option>Em uso</option>
+        <option>Manutenção</option>
+      </select>
+      <button id="reload">Atualizar</button>
+    </div>
+  </header>
+
+  <div id="grid" class="grid"></div>
+  <p class="muted">Dados carregados de data/veiculos.json</p>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const q = document.getElementById('q');
+    const statusSel = document.getElementById('status');
+    const reloadBtn = document.getElementById('reload');
+
+    async function fetchData() {
+      const res = await fetch('data/veiculos.json', { cache: 'no-store' });
+      return res.json();
+    }
+
+    function getBadge(v) {
+      const alerta = v.observacao && v.observacao.toUpperCase() !== 'TUDO OK';
+      const emUso = v.status.toLowerCase() === 'em uso';
+      const cls = alerta ? 'status-alert' : (emUso ? 'status-warn' : 'status-ok');
+      const icon = alerta ? ⚠️' : (emUso ? '🚗' : '✅');
+      const label = alerta ? 'Alerta' : v.status;
+      return { cls, icon, label };
+    }
+
+    function cardHTML(v) {
+      const { cls, icon, label } = getBadge(v);
+      const resp = v.responsavel ? ` • Em uso por ${v.responsavel}` : '';
+      return `
+        <div class="card ${cls}">
+          <div class="badge">${icon} ${label}</div>
+          <h3>${v.modelo} — ${v.placa}</h3>
+          <p>${v.observacao || '—'}</p>
+          <div class="row">
+            <span class="muted">${v.id}</span>
+            ${v.observacao && v.observacao.toUpperCase() !== 'TUDO OK' ? '<button onclick="alert(\'Registrar ocorrência...\')">Nova ocorrência</button>' : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function applyFilter(data) {
+      const term = q.value.trim().toLowerCase();
+      const st = statusSel.value.toLowerCase();
+      return data.filter(v => {
+        const text = (v.modelo + ' ' + v.placa + ' ' + (v.observacao || '')).toLowerCase();
+        const matchTerm = !term || text.includes(term);
+        const matchStatus = !st || v.status.toLowerCase() === st;
+        return matchTerm && matchStatus;
+      });
+    }
+
+    async function render() {
+      const data = await fetchData();
+      const filtered = applyFilter(data);
+      grid.innerHTML = filtered.map(cardHTML).join('') || '<p>Nenhum veículo encontrado.</p>';
+    }
+
+    q.addEventListener('input', render);
+    statusSel.addEventListener('change', render);
+    reloadBtn.addEventListener('click', render);
+
+    render();
+  </script>
+</body>
+</html>
